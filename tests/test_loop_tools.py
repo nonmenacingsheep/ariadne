@@ -397,8 +397,12 @@ class RecordTests(unittest.TestCase):
                 {"role": "user", "content": [{"type": "text", "text": "and this?"}]}]
         sent = as_sent(hist)
         self.assertEqual(sent[1]["content"], "I'm back.")
-        self.assertEqual(sent[2]["content"][0]["text"],
-                         "⟦app record of your previous reply, what it really ran: settings set → Her body is now on.⟧")
+        note = sent[2]["content"][0]["text"]
+        self.assertTrue(note.startswith("⟦app record of your previous reply (an index only"))
+        self.assertTrue(note.endswith("): settings set → Her body is now on.⟧"))
+        # (it isn't a charge sheet: "what it really ran" had her open one reply in six with a correction)
+        self.assertIn("so it stands", note)
+        self.assertNotIn("really ran", note)
         self.assertEqual(hist[1]["content"], "I'm back.\n⟦ran: settings set → Her body is now on.⟧")   # history untouched
 
     def test_every_step_of_a_shell_command_shows_in_its_record(self):
@@ -428,8 +432,40 @@ class RecordTests(unittest.TestCase):
                 {"role": "user", "content": "opening works now"}]
         sent = as_sent(hist)
         self.assertEqual(sent[1]["content"], "Opening your apps.")
-        self.assertTrue(sent[2]["content"].startswith(
-            '⟦app record of your previous reply, what it really ran: tasks open "Opera" → Opened Opera GX.; shell "nohup⟧'))
+        self.assertTrue(sent[2]["content"].startswith("⟦app record of your previous reply (an index only"))
+        self.assertIn('): tasks open "Opera" → Opened Opera GX.; shell "nohup⟧', sent[2]["content"])
+
+    def test_a_many_step_commands_exit_code_is_its_last_steps(self):
+        # 'sed -i …; diff backup file' exits 1 when the edit took. "exit 1" in the
+        # record had her tell him, a turn later, that she'd never changed the file.
+        from ariadne2.core import loop, models
+        res = {"content": '$ x\n(in ~, exit code 1)\nstdout:\n5: <Option value="1">'}
+        many = models.ToolUse("1", "shell", {"command": "sed -i 's/2/1/' f; diff f.bak f | head"})
+        one = models.ToolUse("2", "shell", {"command": "grep -n missing f"})
+        self.assertTrue(loop.result_of(many, res).startswith("exit 1 from its last step (not a failure by itself), 1 line"))
+        self.assertTrue(loop.result_of(one, res).startswith("exit 1, 1 line"))
+        ok = {"content": "$ x\n(in ~, exit code 0)\nstdout:\nfine"}
+        self.assertTrue(loop.result_of(many, ok).startswith("exit 0, 1 line"))
+
+    def test_only_the_latest_record_carries_the_long_note(self):
+        from ariadne2.core.loop import as_sent
+        hist = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "one.\n⟦ran: look → a picture⟧"},
+                {"role": "user", "content": "b"}, {"role": "assistant", "content": "two.\n⟦ran: tasks report → Busiest: x⟧"},
+                {"role": "user", "content": "c"}]
+        sent = as_sent(hist)
+        self.assertEqual(sent[2]["content"], "⟦app record of your previous reply (a clipped index): look → a picture⟧\nb")
+        self.assertIn("so it stands", sent[4]["content"])
+
+    def test_a_failed_try_that_then_worked_is_one_action_that_worked(self):
+        # 'clipboard write (failed: …); clipboard write → Copied.' had her open the
+        # next reply with a correction about a clipboard that held the right thing.
+        from ariadne2.core.loop import record, settled
+        did = ['recall "x" → nothing', 'clipboard write (failed: the clipboard was busy)', 'clipboard write → Copied.',
+               'read_page "https://a" (failed: 403 Forbidden)', 'read_page "https://b" → Fetched https://b']
+        self.assertEqual(settled(did), ['recall "x" → nothing', 'clipboard write → Copied. (worked on try 2)',
+                                        'read_page "https://a" (failed: 403 Forbidden)',    # never worked: stays
+                                        'read_page "https://b" → Fetched https://b'])
+        self.assertNotIn("busy", record("On your clipboard.", did))
 
 
 class Resume(unittest.TestCase):

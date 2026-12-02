@@ -104,7 +104,18 @@ _EXIT = re.compile(r"^\(in .*, exit code (-?\d+)\)$")
 # a piece, so the history doesn't swell (as_sent).
 GIST = 900
 OLD_GIST = 200
-RECORD_CAP = 3000
+RECORD_CAP = 6000
+
+# How the record is introduced to her. It said "what it really ran", and she
+# took that as a charge sheet: every turn she held her last reply up against
+# a record clipped to a few words an action, found a cut result or a failed
+# first try, and opened with "I need to correct my last reply" (one reply in
+# six). Most of those corrections were the wrong ones: the edit she disowned
+# was on disk. So the note says what it is: an index, not the evidence.
+LATEST_NOTE = ("⟦app record of your previous reply (an index only: each result is clipped to a few words. "
+               "You wrote that reply with the full results in view, so it stands; nothing here can show it "
+               "wrong, and it needs no correcting): ")
+OLDER_NOTE = "⟦app record of your previous reply (a clipped index): "
 
 
 def outcome(result: dict) -> str:
@@ -138,12 +149,26 @@ def outcome(result: dict) -> str:
     return gist + (f" ({len(real)} lines)" if len(real) > 1 else "") if real else "nothing"
 
 
+_MANY_STEPS = re.compile(r";|&&|\|\||\n|\|")
+
+
+def result_of(call, result: dict) -> str:
+    """One action's result for the record. A shell command of several steps
+    exits with its last step's code: 'sed -i …; diff a b' says 1 when the edit
+    took (the files differ), and a bare "exit 1" a turn later read as the edit
+    failing: she told him she'd never changed a file she had."""
+    text = outcome(result)
+    if getattr(call, "name", "") == "shell" and _MANY_STEPS.search(str((call.input or {}).get("command", ""))):
+        text = re.sub(r"^exit (-?[1-9]\d*)(?=,)", r"exit \1 from its last step (not a failure by itself)", text)
+    return text
+
+
 def as_sent(history: list[dict]) -> list[dict]:
     """History as the model gets it: each reply's record moved out of her words
     and onto the top of his next message, as the app's note. Left inside her
     own message it read as something she had typed, and she'd tell him she'd
     written the record herself and never ran a thing."""
-    out, note = [], ""
+    out, note, latest = [], "", False
     last = max((i for i, m in enumerate(history) if m["role"] == "assistant" and isinstance(m["content"], str)
                 and RECORD.search(m["content"])), default=-1)
     for i, msg in enumerate(history):
@@ -152,11 +177,12 @@ def as_sent(history: list[dict]) -> list[dict]:
             found = RECORD.findall(content)
             if found:
                 note = found[-1].strip()[len("⟦ran: "):].removesuffix("⟧")
-                if i != last:
+                latest = i == last
+                if not latest:
                     note = _older(note)
                 content = RECORD.sub("", content).strip() or "(no words, only actions)"
         elif msg["role"] == "user" and note:
-            head = f"⟦app record of your previous reply, what it really ran: {note}⟧"
+            head = f"{LATEST_NOTE if latest else OLDER_NOTE}{note}⟧"
             if isinstance(content, str):
                 content = head + "\n" + content
             else:
@@ -197,11 +223,28 @@ def fit_actions(did: list[str], cap: int) -> str:
     return note if len(note) <= cap else note[:cap - 1] + "…"
 
 
+_FAILED = re.compile(r" \(failed: .*\)$", re.S)
+
+
+def settled(did: list[str]) -> list[str]:
+    """The actions with a failed try folded into the same action's later success:
+    'clipboard write (failed: …); clipboard write → Copied.' reads, a turn on, as
+    something that went wrong, and she'd tell him so about a thing that worked."""
+    out: list[str] = []
+    for i, item in enumerate(did):
+        head = _FAILED.sub("", item)
+        if head != item and any(later.startswith(head + " → ") for later in did[i + 1:]):
+            continue
+        tries = sum(1 for earlier in did[:i] if _FAILED.sub("", earlier) == item.partition(" → ")[0] != earlier)
+        out.append(item + (f" (worked on try {tries + 1})" if tries and " → " in item else ""))
+    return out
+
+
 def record(reply: str, did: list[str]) -> str:
     text = RECORD.sub("", reply or "").strip()
     if not did:
         return text or "(no answer)"
-    note = fit_actions(did, RECORD_CAP)
+    note = fit_actions(settled(did), RECORD_CAP)
     return (text + "\n" if text else "") + f"⟦ran: {note}⟧"
 
 class Conversation:
@@ -398,7 +441,7 @@ class Conversation:
                 messages.append({"role": "user", "content": results})
                 used += [c.name for c in calls]
                 did += [brief(c.name, c.input) + (f" (failed: {outcome(r)})" if r.get("is_error")
-                                                  else f" → {outcome(r)}")
+                                                  else f" → {result_of(c, r)}")
                         for c, r in zip(calls, results)]
                 await self.publish(protocol.core_line(THINKING))
         except asyncio.CancelledError:

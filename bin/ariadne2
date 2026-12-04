@@ -49,6 +49,12 @@ if [ "$1" = "--aside" ]; then
   [ -d "/proc/$2" ] || { echo "no process $2" >&2; exit 2; }
   her_core=$(hers "$CORE_RE" | head -n 1)
   [ -n "$her_core" ] || { echo "Ariadne 2 isn't running"; exit 1; }
+  # Only a core that listens for the signal: one started before it learned to step aside would
+  # be killed by it (and the launcher, seeing her die, would not start her again).
+  catches=$(sed -n 's/^SigCgt:[[:space:]]*//p' "/proc/$her_core/status" 2>/dev/null)
+  if [ -z "$catches" ] || [ $(( 0x$catches & 0x200 )) -eq 0 ]; then
+    echo "this Ariadne 2 was started before she could step aside: restart her once" >&2; exit 3
+  fi
   echo "$2" > "$RUN/ariadne2-aside"
   kill -USR1 "$her_core" || exit 1
   echo "Ariadne 2 is stepping aside for process $2"

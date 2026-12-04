@@ -10,7 +10,7 @@ import time
 from .. import adapters as adapters_mod
 from .. import protocol
 
-from . import models, prompt, settings as settings_mod
+from . import aside, models, prompt, settings as settings_mod
 from .tools import operate as operate_mod
 from .flows import editor as flow_editor
 from .flows.engine import Engine
@@ -248,7 +248,7 @@ async def run(args: argparse.Namespace) -> None:
             _spawn_flow(server.publish({"t": "game", "on": on}))
             if on and settings.get("desktop", "game_off") and (game_off["task"] is None or game_off["task"].done()):
                 game_off["task"] = asyncio.ensure_future(_off_for_game())
-            elif not on and game_off["task"] is not None and not game_off["task"].done():
+            elif not on and not game_off["aside"] and game_off["task"] is not None and not game_off["task"].done():
                 game_off["task"].cancel()
                 log.info("the game's gone before I went: staying")
             return None
@@ -274,7 +274,7 @@ async def run(args: argparse.Namespace) -> None:
         server.demo.echo_chat = False      # the real loop answers; demo keeps its fake actions
         server.demo.skip = set(adapters)   # ...except in widgets a real adapter drives
     stop = asyncio.Event()
-    game_off: dict = {"task": None, "exit": False}
+    game_off: dict = {"task": None, "exit": False, "aside": 0}
 
     async def _off_for_game() -> None:
         try:
@@ -285,10 +285,25 @@ async def run(args: argparse.Namespace) -> None:
             if not (voice and voice.speaking):
                 break
             await asyncio.sleep(0.5)
-        log.info("a game is on: turning myself off till it's over")
+        log.info("stepping aside for process %d: off till it's gone" % game_off["aside"] if game_off["aside"]
+                 else "a game is on: turning myself off till it's over")
         game_off["exit"] = True
         stop.set()
+
+    def _step_aside() -> None:
+        # Another program wants the graphics card (bin/ariadne2 --aside PID, core/aside.py): the same
+        # leaving as for a game, whatever "Turn off during games" says, and a game going out of
+        # front doesn't call it off.
+        pid = aside.take()
+        if pid is None:
+            log.info("asked to step aside, but for no running process: staying")
+            return
+        log.info("asked to step aside for process %d", pid)
+        game_off["aside"] = pid
+        if game_off["task"] is None or game_off["task"].done():
+            game_off["task"] = asyncio.ensure_future(_off_for_game())
     loop = asyncio.get_running_loop()
+    loop.add_signal_handler(signal.SIGUSR1, _step_aside)
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
     await server.start()
@@ -349,6 +364,8 @@ async def run(args: argparse.Namespace) -> None:
                 log.exception("adapter %s failed to stop", adapter.name)
         await server.stop()
         log.info("stopped")
+    if game_off["exit"] and game_off["aside"]:
+        aside.hand_over(game_off["aside"])      # (last thing: the launcher waits on this process, then starts her)
     return game_off["exit"]
 
 

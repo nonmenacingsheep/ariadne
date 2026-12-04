@@ -3,6 +3,8 @@
 #   bin/ariadne2          normal
 #   bin/ariadne2 --demo   fake actions every few seconds, to test the wires
 #   bin/ariadne2 --stop   close whatever is running
+#   bin/ariadne2 --aside PID   step aside for another program that needs the graphics card: she
+#                         finishes what she's doing, turns off, and comes back when PID is gone
 cd "$(dirname "$0")/.." || exit 1
 # All of it in one block, read in full before any of it runs: bash reads a
 # script as it goes, so editing this file while it runs (it waits out games
@@ -39,6 +41,19 @@ stop_running() {
   done
 }
 if [ "$1" = "--stop" ]; then stop_running; rm -f "$GAME_FLAG"; echo "Ariadne 2 stopped"; exit 0; fi
+# Stepping aside (ariadne2/core/aside.py): the pid goes in a file and the core is told to read it.
+# Her running launcher does the rest, as it does for a game: waits for that process to end, then
+# starts her again.
+if [ "$1" = "--aside" ]; then
+  case "$2" in ''|*[!0-9]*) echo "usage: bin/ariadne2 --aside PID" >&2; exit 2 ;; esac
+  [ -d "/proc/$2" ] || { echo "no process $2" >&2; exit 2; }
+  her_core=$(hers "$CORE_RE" | head -n 1)
+  [ -n "$her_core" ] || { echo "Ariadne 2 isn't running"; exit 1; }
+  echo "$2" > "$RUN/ariadne2-aside"
+  kill -USR1 "$her_core" || exit 1
+  echo "Ariadne 2 is stepping aside for process $2"
+  exit 0
+fi
 
 # The desk allows one copy, and a second launch would just hand over to the
 # old one and quit, so launching again means replacing what's running.

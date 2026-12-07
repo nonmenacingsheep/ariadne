@@ -58,7 +58,7 @@ def data_dir() -> Path:
 def model_dirs() -> list[Path]:
     base = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
     dirs = [Path(p) for p in [os.environ.get("ARIADNE2_EMBED_DIR")] if p]
-    return dirs + [base / "ariadne2" / "embed", base / "ariadne" / "embed"]
+    return dirs + [base / "ariadne2" / "embed"]
 
 
 def find_model() -> Path | None:

@@ -7,7 +7,7 @@ set -euo pipefail
 WW=${WW:-/var/mnt/storage/Software/AI/wakeword}
 HERE=$(cd "$(dirname "$0")" && pwd)
 PY=$WW/venv/bin/python
-CORE=${CORE:-$HOME/Claude\ Projects/ariadne/.venv-3.12/bin/python}
+CORE=${CORE:-$HERE/../../.venv/bin/python}
 GATE=$HOME/.local/bin/godot-gate.sh
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
 cd "$WW"

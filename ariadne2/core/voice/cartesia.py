@@ -48,9 +48,9 @@ class TTSError(Exception):
 
 
 def data_dir() -> pathlib.Path:
-    """1.x's folder when it exists (its key is read in place), else 2.0's own."""
+    """Her own data folder (the same one core/models.py keeps the other keys in)."""
     base = pathlib.Path(os.environ.get("XDG_DATA_HOME") or (pathlib.Path.home() / ".local" / "share"))
-    return base / "ariadne" if (base / "ariadne").is_dir() else base / "ariadne2"
+    return base / "ariadne2"
 
 
 def key_path() -> pathlib.Path:

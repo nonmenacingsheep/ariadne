@@ -37,7 +37,7 @@ defaults point there. Each is only a fallback after something portable:
 | Blender (for `.blend` bodies) | `ARIADNE2_BLENDER`, the author's DevTools, `tools/blender/blender`, `blender` on PATH | `ARIADNE2_BLENDER` |
 | Other drives (Files, System) | `/var/mnt` if it exists, else `/mnt` | `ARIADNE2_MOUNTS` |
 | Projects (Claude widget) | `~/Claude Projects` if it exists, else home | `ARIADNE2_PROJECTS` |
-| Core Python | `.venv`, then the author's 1.x venv, then `python3` | `ARIADNE2_PYTHON` |
+| Core Python | `.venv`, then `python3` | `ARIADNE2_PYTHON` |
 | Heavy-run gate | `~/.local/bin/godot-gate.sh` (author's: waits for the CPU/GPU to have room); skipped if missing | none needed |
 
 The **authoring tools** aren't needed to run her. They're how the author

@@ -22,7 +22,7 @@ class Env(unittest.TestCase):
         os.environ.pop("CARTESIA_DICT_ID", None)
 
     def write_key(self, text):
-        d = os.path.join(self.tmp.name, "ariadne")
+        d = os.path.join(self.tmp.name, "ariadne2")
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "cartesia_key"), "w") as f:
             f.write(text)
@@ -32,10 +32,12 @@ class Key(Env):
     def test_none_when_missing(self):
         self.assertIsNone(c.key())
 
-    def test_file_is_read_from_the_1x_location(self):
+    def test_file_is_read_from_her_own_folder_not_one_named_like_1x(self):
         self.write_key("  from-file\n")
         self.assertEqual(c.key(), "from-file")
-        self.assertTrue(str(c.key_path()).endswith("ariadne/cartesia_key"))
+        os.makedirs(os.path.join(self.tmp.name, "ariadne"))        # (1.x is gone: a folder of its name changes nothing)
+        self.assertEqual(c.key(), "from-file")
+        self.assertTrue(str(c.key_path()).endswith("ariadne2/cartesia_key"))
 
     def test_env_wins(self):
         self.write_key("from-file")

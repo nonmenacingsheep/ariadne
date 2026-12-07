@@ -173,7 +173,7 @@ class ModelKeyTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         os.environ["XDG_DATA_HOME"] = self.tmp.name
         os.environ["ANTHROPIC_CONFIG_DIR"] = self.tmp.name + "/none"
-        self.dir = pathlib.Path(self.tmp.name) / "ariadne"
+        self.dir = pathlib.Path(self.tmp.name) / "ariadne2"
         self.dir.mkdir()
 
     def tearDown(self):

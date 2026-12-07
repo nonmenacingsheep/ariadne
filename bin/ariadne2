@@ -101,14 +101,10 @@ if ls /run/host/usr/lib64/libEGL_nvidia.so.0 >/dev/null 2>&1; then
 fi
 
 # The core needs faster-whisper, numpy, anthropic and the CUDA libraries for
-# her ears and voice. 1.x's environment already has all of them, so borrow it
-# until 2.0 replaces 1.x and gets its own; ARIADNE2_PYTHON overrides.
-# The core's Python: ARIADNE2_PYTHON, else the .venv install.sh made, else
-# (on the machine it was built on) 1.x's environment, else the system's.
+# her ears and voice. Its Python: ARIADNE2_PYTHON, else the .venv install.sh
+# made, else the system's.
 PY=${ARIADNE2_PYTHON:-}
-for p in "$PWD/.venv/bin/python" "$HOME/Claude Projects/ariadne/.venv-3.12/bin/python"; do
-  [ -z "$PY" ] && [ -x "$p" ] && PY=$p
-done
+[ -z "$PY" ] && [ -x "$PWD/.venv/bin/python" ] && PY=$PWD/.venv/bin/python
 [ -n "$PY" ] || PY=python3
 GODOT=${ARIADNE2_GODOT:-/var/mnt/games/DevTools/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64}
 [ -x "$GODOT" ] || GODOT=$PWD/tools/godot/godot          # install.sh can fetch it here

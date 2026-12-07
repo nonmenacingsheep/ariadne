@@ -72,10 +72,10 @@ def provider_for(model: str) -> str:
 
 
 def data_dir() -> Path:
-    """Where keys live: 1.x's folder when it exists (so its saved keys keep
-    working), else 2.0's own (a fresh install)."""
+    """Where keys live: her own data folder. (While 1.x was still installed its folder was read in
+    place; 1.x is gone, and a folder of that name must not take her keys' place.)"""
     base = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
-    return base / "ariadne" if (base / "ariadne").is_dir() else base / "ariadne2"
+    return base / "ariadne2"
 
 
 def find_key(provider: str) -> str | None:
